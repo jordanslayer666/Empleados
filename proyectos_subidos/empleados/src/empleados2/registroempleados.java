@@ -2,30 +2,26 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
  * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
  */
-package com.mycompany.empleados;
+package empleados2;
 
 import java.text.NumberFormat;
-import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.Locale;
 import javax.swing.JOptionPane;
 import javax.swing.JSpinner;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
-import javax.swing.text.DefaultFormatterFactory;
-import javax.swing.text.MaskFormatter;
 
 /**
- * Sistema de Registro de Empleados (JFrame Form editable en el diseñador visual de NetBeans).
+ * Sistema de Registro de Empleados (JFrame Form).
  *
  * @author jorda
  */
-public class NewJFrame extends javax.swing.JFrame {
+public class registroempleados extends javax.swing.JFrame {
 
     private static final java.util.logging.Logger logger =
-            java.util.logging.Logger.getLogger(NewJFrame.class.getName());
+            java.util.logging.Logger.getLogger(registroempleados.class.getName());
 
     private static final DateTimeFormatter FORMATO_FECHA =
             DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
@@ -35,18 +31,33 @@ public class NewJFrame extends javax.swing.JFrame {
     private static final int COL_SALARIO = 4;
 
     /**
-     * Creates new form NewJFrame
+     * Creates new form registroempleados
      */
-    public NewJFrame() {
+    public registroempleados() {
         initComponents();
         configurarComponentes();
+        Conexion.inicializarTabla();
+        cargarDatosDesdeBD();
         actualizarEstadisticas();
+    }
+
+    private void cargarDatosDesdeBD() {
+        DefaultTableModel modelo = (DefaultTableModel) tabla.getModel();
+        modelo.setRowCount(0);
+        for (Object[] fila : Conexion.listarEmpleados()) {
+            modelo.addRow(fila);
+        }
     }
 
     private void configurarComponentes() {
         txtFecha.setFormatterFactory(null);
+        txtFecha.setFocusLostBehavior(javax.swing.JFormattedTextField.PERSIST);
+
         spnSalario.setModel(new javax.swing.SpinnerNumberModel(0.0d, null, null, 50000.0d));
-        spnSalario.setEditor(new JSpinner.NumberEditor(spnSalario, "#,##0.##"));
+        JSpinner.NumberEditor editorSalario = new JSpinner.NumberEditor(spnSalario, "#,##0.##");
+        editorSalario.getTextField().setFocusLostBehavior(javax.swing.JFormattedTextField.PERSIST);
+        spnSalario.setEditor(editorSalario);
+
         tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         tabla.getColumnModel().getColumn(COL_SALARIO).setCellRenderer(new javax.swing.table.DefaultTableCellRenderer() {
             @Override
@@ -125,7 +136,6 @@ public class NewJFrame extends javax.swing.JFrame {
         lblArea.setText("Área:");
 
         cmbArea.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Recursos Humanos", "Sistemas", "Contabilidad", "Producción" }));
-        cmbArea.addActionListener(this::cmbAreaActionPerformed);
 
         lblSalario.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
         lblSalario.setText("Salario:");
@@ -326,58 +336,72 @@ public class NewJFrame extends javax.swing.JFrame {
         setLocationRelativeTo(null);
     }// </editor-fold>//GEN-END:initComponents
 
-    private void btnGuardarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnGuardarActionPerformed
+    private void btnGuardarActionPerformed(java.awt.event.ActionEvent evt) {
         String nombre = txtNombre.getText().trim();
         String documento = txtDocumento.getText().trim();
         String cargo = (String) cmbCargo.getSelectedItem();
         String area = (String) cmbArea.getSelectedItem();
         String fecha = txtFecha.getText().replace("_", "").trim();
 
-        // Nivel Intermedio: Mostrar mensaje si falta información (validar que ningún campo esté vacío)
         if (nombre.isEmpty() || documento.isEmpty() || cargo == null || area == null
                 || fecha.isEmpty() || fecha.equals("//")) {
             mostrarError("Falta información: por favor complete todos los campos.");
             return;
         }
 
-        // Capturar salario escrito o seleccionado en el JSpinner
-        double salario;
         try {
-            spnSalario.commitEdit();
-            salario = ((Number) spnSalario.getValue()).doubleValue();
-        } catch (java.text.ParseException ex) {
-            try {
-                String textoSalario = ((JSpinner.DefaultEditor) spnSalario.getEditor())
-                        .getTextField().getText().trim().replace(".", "").replace(",", ".");
-                salario = Double.parseDouble(textoSalario);
-            } catch (NumberFormatException e) {
-                mostrarError("Ingrese un valor numérico válido para el salario.");
-                spnSalario.requestFocus();
-                return;
-            }
+            FORMATO_FECHA.parse(fecha);
+        } catch (java.time.format.DateTimeParseException ex) {
+            mostrarError("Ingrese una fecha válida con formato dd/mm/aaaa.");
+            txtFecha.requestFocus();
+            return;
         }
 
-        // Nivel Intermedio: Validar que el salario sea mayor a 0
+        double salario;
+        String textoSalario = ((JSpinner.DefaultEditor) spnSalario.getEditor())
+                .getTextField().getText().trim();
+        if (!textoSalario.isEmpty()) {
+            try {
+                String limpio = textoSalario.replace("$", "").replace(" ", "")
+                        .replace(".", "").replace(",", ".");
+                salario = Double.parseDouble(limpio);
+            } catch (NumberFormatException e) {
+                try {
+                    spnSalario.commitEdit();
+                    salario = ((Number) spnSalario.getValue()).doubleValue();
+                } catch (java.text.ParseException ex) {
+                    mostrarError("Ingrese un valor numérico válido para el salario.");
+                    spnSalario.requestFocus();
+                    return;
+                }
+            }
+        } else {
+            salario = ((Number) spnSalario.getValue()).doubleValue();
+        }
+
         if (salario <= 0) {
             mostrarError("El salario debe ser mayor a 0.");
             spnSalario.requestFocus();
             return;
         }
 
-        // Nivel Básico: Agregar la información a la JTable
+        if (!Conexion.insertarEmpleado(nombre, documento, cargo, area, salario, fecha)) {
+            mostrarError("No se pudo guardar el empleado en la base de datos.");
+            return;
+        }
+
         DefaultTableModel modelo = (DefaultTableModel) tabla.getModel();
         modelo.addRow(new Object[]{nombre, documento, cargo, area, salario});
 
-        // Nivel Avanzado: Actualizar cantidad, promedio salarial y empleado con mayor salario
         actualizarEstadisticas();
         limpiar();
-    }//GEN-LAST:event_btnGuardarActionPerformed
+    }
 
-    private void btnLimpiarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnLimpiarActionPerformed
+    private void btnLimpiarActionPerformed(java.awt.event.ActionEvent evt) {
         limpiar();
-    }//GEN-LAST:event_btnLimpiarActionPerformed
+    }
 
-    private void btnEliminarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnEliminarActionPerformed
+    private void btnEliminarActionPerformed(java.awt.event.ActionEvent evt) {
         int fila = tabla.getSelectedRow();
         if (fila < 0) {
             JOptionPane.showMessageDialog(this, "Seleccione una fila de la tabla para eliminar.",
@@ -388,14 +412,17 @@ public class NewJFrame extends javax.swing.JFrame {
                 "Confirmar", JOptionPane.YES_NO_OPTION);
         if (r == JOptionPane.YES_OPTION) {
             DefaultTableModel modelo = (DefaultTableModel) tabla.getModel();
-            modelo.removeRow(tabla.convertRowIndexToModel(fila));
+            int filaModelo = tabla.convertRowIndexToModel(fila);
+            String nombre = String.valueOf(modelo.getValueAt(filaModelo, 0));
+            String documento = String.valueOf(modelo.getValueAt(filaModelo, 1));
+            if (!Conexion.eliminarEmpleado(nombre, documento)) {
+                mostrarError("No se pudo eliminar el registro de la base de datos.");
+                return;
+            }
+            modelo.removeRow(filaModelo);
             actualizarEstadisticas();
         }
-    }//GEN-LAST:event_btnEliminarActionPerformed
-
-    private void cmbAreaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_cmbAreaActionPerformed
-        // TODO add your handling code here:
-    }//GEN-LAST:event_cmbAreaActionPerformed
+    }
 
     private void limpiar() {
         txtNombre.setText("");
@@ -441,11 +468,6 @@ public class NewJFrame extends javax.swing.JFrame {
      * @param args the command line arguments
      */
     public static void main(String args[]) {
-        /* Set the Nimbus look and feel */
-        //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
-        /* If Nimbus (introduced in Java SE 6) is not available, stay with the default look and feel.
-         * For details see http://download.oracle.com/javase/tutorial/uiswing/lookandfeel/plaf.html 
-         */
         try {
             for (javax.swing.UIManager.LookAndFeelInfo info : javax.swing.UIManager.getInstalledLookAndFeels()) {
                 if ("Nimbus".equals(info.getName())) {
@@ -456,10 +478,8 @@ public class NewJFrame extends javax.swing.JFrame {
         } catch (ReflectiveOperationException | javax.swing.UnsupportedLookAndFeelException ex) {
             logger.log(java.util.logging.Level.SEVERE, null, ex);
         }
-        //</editor-fold>
 
-        /* Create and display the form */
-        java.awt.EventQueue.invokeLater(() -> new NewJFrame().setVisible(true));
+        java.awt.EventQueue.invokeLater(() -> new registroempleados().setVisible(true));
     }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
